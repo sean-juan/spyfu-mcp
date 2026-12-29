@@ -239,7 +239,7 @@ estimates, not measurements from the sites' own accounts.
   against it by `scripts/check_spec.py`.
 - 108 automated tests run against a stand-in for the SpyFu API.
 - **Verified against the live SpyFu API** in December 2026: all 18 tools were
-  called on a real account (a "Classic API Access" plan), and the row counts
+  called on a real account, and the row counts
   were compared with SpyFu's own usage report. Not tested live: a plan priced
   per 1,000 rows, countries other than the US, and large row counts.
 - **Not yet deployed to a host, and not yet connected from the Claude or ChatGPT
