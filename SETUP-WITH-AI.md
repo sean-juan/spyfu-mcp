@@ -7,7 +7,7 @@ assistant (Claude, ChatGPT, Cursor, or any other) and send this message:
 > question at a time.
 
 If your assistant can open web pages, you can give it the link instead:
-`https://github.com/sean342/spyfu-mcp/blob/main/SETUP-WITH-AI.md`
+`https://github.com/sean-juan/spyfu-mcp/blob/main/SETUP-WITH-AI.md`
 
 Everything below is written for the assistant.
 
@@ -169,7 +169,7 @@ Then have them close and reopen the terminal.
 answers):
 
 ```
-uvx --from https://github.com/sean342/spyfu-mcp/archive/refs/heads/main.zip spyfu-mcp-setup --target local --budget 40 --country US
+uvx --from https://github.com/sean-juan/spyfu-mcp/archive/refs/heads/main.zip spyfu-mcp-setup --target local --budget 40 --country US
 ```
 
 It asks for the API ID and the Secret Key (hidden), checks them, and saves them
@@ -188,7 +188,7 @@ quit and reopen the app:
   "mcpServers": {
     "spyfu": {
       "command": "uvx",
-      "args": ["--from", "https://github.com/sean342/spyfu-mcp/archive/refs/heads/main.zip", "spyfu-mcp"]
+      "args": ["--from", "https://github.com/sean-juan/spyfu-mcp/archive/refs/heads/main.zip", "spyfu-mcp"]
     }
   }
 }
@@ -197,7 +197,7 @@ quit and reopen the app:
 *Claude Code:*
 
 ```
-claude mcp add spyfu -- uvx --from https://github.com/sean342/spyfu-mcp/archive/refs/heads/main.zip spyfu-mcp
+claude mcp add spyfu -- uvx --from https://github.com/sean-juan/spyfu-mcp/archive/refs/heads/main.zip spyfu-mcp
 ```
 
 *Cursor:* the same JSON block as above, in `~/.cursor/mcp.json`.
@@ -223,11 +223,11 @@ railway login
 **B2. Get the code.** With git:
 
 ```
-git clone https://github.com/sean342/spyfu-mcp
+git clone https://github.com/sean-juan/spyfu-mcp
 ```
 
 Or download and unzip
-`https://github.com/sean342/spyfu-mcp/archive/refs/heads/main.zip`. All later
+`https://github.com/sean-juan/spyfu-mcp/archive/refs/heads/main.zip`. All later
 commands run **inside that folder**.
 
 **B3. Create the project and an empty service:**
@@ -412,7 +412,7 @@ Finish by telling them, in a few lines:
 
 For anything else, ask for the exact message and the last lines of the server's
 log (`railway logs --service spyfu-mcp` on Railway). If it looks like a bug in
-this project, point them to <https://github.com/sean342/spyfu-mcp/issues> and
+this project, point them to <https://github.com/sean-juan/spyfu-mcp/issues> and
 remind them to remove any secret from what they post.
 
 ### Changing things later

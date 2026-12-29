@@ -90,7 +90,7 @@ Nothing to host. Needs [uv](https://docs.astral.sh/uv/getting-started/installati
    and checks it with SpyFu first):
 
    ```
-   uvx --from https://github.com/sean342/spyfu-mcp/archive/refs/heads/main.zip spyfu-mcp-setup --target local --budget 40
+   uvx --from https://github.com/sean-juan/spyfu-mcp/archive/refs/heads/main.zip spyfu-mcp-setup --target local --budget 40
    ```
 
 2. Add the server to your app. For the Claude desktop app (Settings → Developer
@@ -101,7 +101,7 @@ Nothing to host. Needs [uv](https://docs.astral.sh/uv/getting-started/installati
      "mcpServers": {
        "spyfu": {
          "command": "uvx",
-         "args": ["--from", "https://github.com/sean342/spyfu-mcp/archive/refs/heads/main.zip", "spyfu-mcp"]
+         "args": ["--from", "https://github.com/sean-juan/spyfu-mcp/archive/refs/heads/main.zip", "spyfu-mcp"]
        }
      }
    }
@@ -110,7 +110,7 @@ Nothing to host. Needs [uv](https://docs.astral.sh/uv/getting-started/installati
    For Claude Code:
 
    ```
-   claude mcp add spyfu -- uvx --from https://github.com/sean342/spyfu-mcp/archive/refs/heads/main.zip spyfu-mcp
+   claude mcp add spyfu -- uvx --from https://github.com/sean-juan/spyfu-mcp/archive/refs/heads/main.zip spyfu-mcp
    ```
 
 3. Restart the app and ask: *"Use SpyFu to list the top 5 paid-search
