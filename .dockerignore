@@ -1,0 +1,11 @@
+.git
+.github
+.venv
+.spyfu-spec
+tests
+scripts
+data
+.env
+.env.*
+**/__pycache__
+*.md

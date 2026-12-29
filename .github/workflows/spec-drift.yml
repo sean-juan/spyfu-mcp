@@ -1,0 +1,18 @@
+# Compares this server's endpoint list with SpyFu's latest published API
+# description, so a change on SpyFu's side fails here before it fails a call.
+name: Spec drift
+
+on:
+  schedule:
+    - cron: "0 13 * * 1" # Mondays
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python scripts/check_spec.py --ref v1.0

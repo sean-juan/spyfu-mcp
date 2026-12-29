@@ -1,0 +1,6 @@
+# Direct dependencies. After changing one, rebuild requirements.txt (see README)
+# and re-run the tests: tests/test_upstream.py fails if anything we rely on moved.
+fastmcp==4.2.0
+httpx
+# Only used for Google sign-in mode (encrypts the saved sign-in on disk).
+cryptography

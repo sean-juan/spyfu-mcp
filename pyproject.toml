@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spyfu-mcp"
+version = "0.1.0"
+description = "Unofficial MCP server for the SpyFu API: competitor PPC and SEO research from Claude and other AI apps, with a spend cap."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Smek Digital Consulting" }]
+dependencies = ["fastmcp==4.2.0", "httpx", "cryptography"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+spyfu-mcp = "spyfu_mcp.server:main"
+spyfu-mcp-setup = "spyfu_mcp.configure:main"
+
+[tool.setuptools]
+packages = ["spyfu_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Local data and secrets: never commit these
+data/
+.env
+.env.*
+!.env.example
+client_secret*.json
+
+# SpyFu's own spec files are fetched for checking, never committed
+.spyfu-spec/
