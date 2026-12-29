@@ -5,15 +5,28 @@ on:
   pull_request:
 
 jobs:
-  test:
+  # The exact versions the Docker image runs (requirements.txt is built for Python 3.13).
+  pinned:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest tests -q
+
+  # The way `uvx` and `pip install` get it: versions resolved for that Python.
+  installed:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -r requirements.txt pytest
+      - run: pip install . pytest
       - run: python -m pytest tests -q
