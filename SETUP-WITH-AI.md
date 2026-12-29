@@ -69,8 +69,8 @@ with API access is needed first.
 - *Only on this computer, in an app installed here* (the Claude desktop app,
   Claude Code, Cursor, and similar) → **Route A, on your computer**. Free,
   about ten minutes, nothing to host. Recommended when it fits.
-- *In a browser (claude.ai, ChatGPT), on a phone, on several computers, or
-  shared with a teammate* → the server has to be hosted. Continue to Q3.
+- *In a browser (claude.ai, ChatGPT), on a phone, or on several computers* →
+  the server has to be hosted. Continue to Q3.
   ChatGPT always needs the hosted route.
 
 **Q3. (Hosted only) Where should it run?**
@@ -85,9 +85,12 @@ Explain that a hosted server spends their SpyFu budget, so it must be locked.
 - **Secret address** (recommended for one person): the connector's web address
   contains a long random secret. Nothing else to set up. Anyone who gets the
   address can use it, so it is treated like a password.
-- **Google sign-in**: only the Google accounts they list can use it. Safer for
-  a team, but needs a free Google Cloud "OAuth client", about ten extra minutes.
-  If they choose this, ask which Google account email(s) to allow.
+- **Google sign-in**: only the Google accounts they list can use it. Safer than
+  a secret address, but needs a free Google Cloud "OAuth client", about ten
+  extra minutes. If they choose this, ask which Google account email(s) to
+  allow. If they want to add anyone besides themselves, tell them SpyFu's terms
+  limit an account to one person at a time, so they should check with SpyFu
+  first.
 
 **Q5. What is the most it may spend per month?**
 Explain: SpyFu charges per row of data returned, from $0.20 to $5 per 1,000

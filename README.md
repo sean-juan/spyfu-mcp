@@ -9,8 +9,28 @@ other AI apps answer competitor-research questions from SpyFu's data:
 - "Which keywords do my three competitors rank for that I don't?"
 - "What did this site gain and lose in organic search between January and June?"
 
-Built by [Smek Digital Consulting](https://smekdigital.com). Not affiliated with
-or endorsed by SpyFu. You need your own SpyFu plan with API access.
+Built by Sean Juan of [Smek Digital Consulting](https://smekdigital.com). Not
+affiliated with or endorsed by SpyFu. You need your own SpyFu plan with API
+access.
+
+## Why I built this
+
+I'm Sean Juan, an independent technical marketing advisor. I work with
+companies that run their marketing across a lot of platforms, each with its own
+reports, its own API and its own gaps.
+
+I built this server for my own work. I wanted to ask an AI a question about a
+competitor and get an answer from SpyFu's data, without exporting spreadsheets
+and without a surprise bill. I'm publishing it so you can use it too. It's free,
+and the guide below walks you through setting it up yourself.
+
+Connecting an AI to paid marketing data raises practical questions: what it can
+spend, where the keys live, who can reach it, and how you find out when it
+breaks. Most of the code here is about those questions. They're the same ones I
+work through with clients when the job is bigger than one tool.
+
+If that's the kind of work you need, you can reach me through
+[smekdigital.com](https://smekdigital.com).
 
 ## Why this one
 
@@ -98,7 +118,7 @@ Nothing to host. Needs [uv](https://docs.astral.sh/uv/getting-started/installati
 
 ### Option 2: hosted on Railway
 
-For claude.ai in a browser, phones, several computers or a team. From a copy of
+For claude.ai in a browser, ChatGPT, phones or several computers. From a copy of
 this repository, with the [Railway CLI](https://docs.railway.com/guides/cli)
 signed in:
 
@@ -229,7 +249,9 @@ so when it starts.
 This project is code only; it contains no SpyFu data. What you do with the data
 is governed by your agreement with SpyFu, whose terms restrict publishing or
 redistributing it, including to your own customers, without their consent.
-Check your plan before sharing SpyFu data with clients. All figures are SpyFu's
+They also limit an account to one person at a time, so check with SpyFu before
+letting colleagues use a server that runs on your key, and before sharing
+SpyFu data with clients. All figures are SpyFu's
 estimates, not measurements from the sites' own accounts.
 
 ## Status
