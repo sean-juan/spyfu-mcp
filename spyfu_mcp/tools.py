@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
-from typing import Annotated, Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional, Sequence
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -42,8 +42,37 @@ ExcludeTerms = Annotated[
 SortBy = Annotated[
     Optional[str],
     Field(description="Column to sort by. Common values: SearchVolume, RankingDifficulty "
-                      "(KeywordDifficulty on SEO tools), BroadCostPerClick, TotalMonthlyClicks."),
+                      "(KeywordDifficulty on SEO tools), BroadCostPerClick, TotalMonthlyClicks. "
+                      "A name SpyFu does not accept is refused with the list of valid ones."),
 ]
+# The sort columns SpyFu accepts, from its API description. Two families that differ in a few names.
+KEYWORD_SORTS = (
+    "SearchVolume", "LiveSearchVolume", "RankingDifficulty", "TotalMonthlyClicks",
+    "PercentMobileSearches", "PercentDesktopSearches", "PercentSearchesNotClicked",
+    "PercentPaidClicks", "PercentOrganicClicks", "BroadCostPerClick", "PhraseCostPerClick",
+    "ExactCostPerClick", "BroadMonthlyClicks", "PhraseMonthlyClicks", "ExactMonthlyClicks",
+    "BroadMonthlyCost", "PhraseMonthlyCost", "ExactMonthlyCost", "PaidCompetitors",
+    "RankingHomepages",
+)
+SEO_SORTS = (
+    "SearchVolume", "KeywordDifficulty", "Rank", "RankChange", "SeoClicks", "SeoClicksChange",
+    "PercentMobileSearches", "PercentDesktopSearches", "PercentNotClicked", "PercentPaidClicks",
+    "PercentOrganicClicks", "BroadCostPerClick", "ExactCostPerClick", "PhraseCostPerClick",
+    "BroadMonthlyCost", "ExactMonthlyCost", "PhraseMonthlyCost", "TotalMonthlyClicks",
+    "PaidCompetitors", "RankingHomepages",
+)
+
+
+def sort_column(sort_by: str, allowed: Sequence[str]) -> str:
+    """The column name as SpyFu spells it, or a refusal that lists the valid names.
+
+    Checked here because SpyFu's own refusal names the bad value but not the good ones.
+    """
+    wanted = sort_by.strip().lower()
+    for name in allowed:
+        if name.lower() == wanted:
+            return name
+    raise ToolError(f"'{sort_by}' is not a column this tool can sort by. Use one of: " + ", ".join(allowed) + ".")
 Descending = Annotated[bool, Field(description="Largest first. Set false for smallest first.")]
 
 _DATE = re.compile(r"^\d{4}-\d{2}(-\d{2})?$")
@@ -77,6 +106,8 @@ def clean_month(value: Optional[str], name: str) -> Optional[str]:
     text = str(value).strip()
     if not _DATE.match(text):
         raise ToolError(f"{name} '{value}' is not a date. Use YYYY-MM, for example 2026-06.")
+    if not 1 <= int(text[5:7]) <= 12:
+        raise ToolError(f"{name} '{value}' has no such month. Use YYYY-MM, for example 2026-06.")
     return text
 
 
@@ -205,6 +236,11 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
                 f"Lists inside rows were cut to their first {settings.max_list_items} items; "
                 "the field ending in 'Total' gives the full count."
             )
+        if out.get("results") == [] and not out.get("resultCount"):
+            notes.append(
+                "SpyFu returned nothing for this. It may have no data for that domain or keyword "
+                "in this country, or the spelling may be off."
+            )
         if notes:
             out["notes"] = notes
         return out
@@ -219,9 +255,11 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
                 "SpyFu has no ranking history in this period for: " + ", ".join(absent) + "."
             )
 
-    def sorting(sort_by: Optional[str], descending: bool) -> Dict[str, Any]:
+    def sorting(sort_by: Optional[str], descending: bool, allowed: Sequence[str] = ()) -> Dict[str, Any]:
         if not sort_by:
             return {}
+        if allowed:
+            sort_by = sort_column(sort_by, allowed)
         return {"sortBy": sort_by, "sortOrder": "Descending" if descending else "Ascending"}
 
     loaded: Dict[str, List[str]] = {}
@@ -241,7 +279,9 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
                 Optional[str], Field(description="One specific month as YYYY-MM, instead of recent months.")
             ] = None,
             all_history: Annotated[
-                bool, Field(description="Return every month SpyFu has (often 100+ rows). Costs more.")
+                bool, Field(description="Return SpyFu's monthly history back to 2006. Billed as one "
+                                        "row, but a long reply: the most recent months are kept, up "
+                                        "to this server's row ceiling.")
             ] = False,
             country: Country = None,
         ) -> Dict[str, Any]:
@@ -260,7 +300,16 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
                     country=country, expected_rows=1,
                 )
             if all_history:
-                return await run("domain_stats_all", {"domain": name}, country=country, expected_rows=250)
+                out = await run("domain_stats_all", {"domain": name}, country=country, expected_rows=250)
+                months = out.get("results")
+                if isinstance(months, list) and len(months) > settings.max_rows:
+                    months.sort(key=lambda row: (row.get("searchYear") or 0, row.get("searchMonth") or 0))
+                    out["results"] = months[-settings.max_rows:]
+                    out.setdefault("notes", []).append(
+                        f"SpyFu has {len(months)} months for this domain; these are the latest "
+                        f"{settings.max_rows}. Ask for one earlier month with `month`."
+                    )
+                return out
             return await run(
                 "domain_stats_latest", {"domain": name, "pastNMonths": past_months},
                 country=country, expected_rows=past_months or 1,
@@ -337,17 +386,18 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
             return await run(
                 key,
                 {"query": clean_domain(domain), "includeTerms": include_terms,
-                 "excludeTerms": exclude_terms, **sorting(sort_by, descending)},
+                 "excludeTerms": exclude_terms, **sorting(sort_by, descending, KEYWORD_SORTS)},
                 country=country, limit=limit, start_row=start_row,
             )
 
         @mcp.tool(annotations=READ)
         async def spyfu_domain_ads(
             domain: Annotated[str, Field(description="Root domain, e.g. example.com.")],
-            include_terms: IncludeTerms = None,
-            exclude_terms: ExcludeTerms = None,
             sort_by: Annotated[
-                Optional[Literal["SearchVolume", "KeywordDifficulty", "AdPosition", "AdCount", "DateSearched"]],
+                # SpyFu's description also lists AdPosition, AdCount and DateSearched, and word
+                # filters. Live, those three sorts return a server error and the filters are
+                # ignored (December 2026), so they are not offered here.
+                Optional[Literal["SearchVolume", "KeywordDifficulty"]],
                 Field(description="Column to sort by."),
             ] = None,
             descending: Descending = True,
@@ -357,12 +407,11 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
         ) -> Dict[str, Any]:
             """The ads a domain is running now: one row per keyword with the ad's headline, text,
             position and the date it was seen. For how the ads changed over the years use
-            spyfu_ad_history. About $2.00 per 1,000 rows.
+            spyfu_ad_history, which can also be narrowed to one keyword. About $2.00 per 1,000 rows.
             """
             return await run(
                 "ppc_domain_ads",
-                {"query": clean_domain(domain), "includeTerms": include_terms,
-                 "excludeTerms": exclude_terms, **sorting(sort_by, descending)},
+                {"query": clean_domain(domain), **sorting(sort_by, descending)},
                 country=country, limit=limit, start_row=start_row,
             )
 
@@ -383,6 +432,9 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
             """The ad copy a domain has run over time: headline, text, position, the keywords
             each ad showed for and when. Ads kept for a long time are usually the ones that
             work. About $3.00 per 1,000 rows.
+
+            Slow: often 10 to 60 seconds, and for the largest advertisers SpyFu can take longer
+            than this server waits. keyword_filter narrows it to ads shown for one word.
             """
             return await run(
                 "ad_history_domain",
@@ -440,6 +492,10 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
         ) -> Dict[str, Any]:
             """The keywords a site ranks for in Google's organic results, with rank, rank change,
             search volume, difficulty, clicks and the ranking page. About $0.50 per 1,000 rows.
+
+            One row per ranking page, not per keyword: a keyword the site ranks for with several
+            pages comes back several times, so a big site's top rows can be a few keywords.
+            Use include_terms or exclude_terms (for example, to drop the brand name) to widen it.
             """
             target = str(site or "").strip()
             if not target:
@@ -447,7 +503,7 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
             return await run(
                 "seo_keywords",
                 {"query": target, "searchType": kind, "includeTerms": include_terms,
-                 "excludeTerms": exclude_terms, **sorting(sort_by, descending)},
+                 "excludeTerms": exclude_terms, **sorting(sort_by, descending, SEO_SORTS)},
                 country=country, limit=limit, start_row=start_row,
             )
 
@@ -477,7 +533,7 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
                 "seo_outranking",
                 {"query": clean_domain(competitor), "compareDomain": clean_domain(your_domain),
                  "searchType": search, "includeTerms": include_terms,
-                 "excludeTerms": exclude_terms, **sorting(sort_by, descending)},
+                 "excludeTerms": exclude_terms, **sorting(sort_by, descending, SEO_SORTS)},
                 country=country, limit=limit, start_row=start_row,
             )
 
@@ -592,7 +648,7 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
             if not text:
                 raise ToolError("Give a seed keyword.")
             filters = {"includeTerms": include_terms, "excludeTerms": exclude_terms,
-                       **sorting(sort_by, descending)}
+                       **sorting(sort_by, descending, KEYWORD_SORTS)}
             if kind == "related":
                 return await run(
                     "keyword_related", {"query": text, **filters},
@@ -647,7 +703,7 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
                 f"kombat_{kind}",
                 {"includeDomainsCsv": ",".join(included),
                  "excludeDomainsCsv": ",".join(excluded) or None,
-                 "isIntersection": shared_by_all, **sorting(sort_by, descending)},
+                 "isIntersection": shared_by_all, **sorting(sort_by, descending, KEYWORD_SORTS)},
                 country=country, limit=limit, start_row=start_row,
             )
 
@@ -765,7 +821,12 @@ def register(mcp: FastMCP, settings: config.Settings, ledger: Ledger) -> Dict[st
             out["this_server_in_" + when] = ledger.month(when)
         try:
             reply = await api.call(key, {}, path_values={"usageDate": when})
-            out["spyfu_account"] = reply.data
+            figures = reply.data
+            if isinstance(figures, list):
+                # The daily report has a line for every endpoint on every day, mostly zeros.
+                figures = [line for line in figures
+                           if not isinstance(line, dict) or line.get("requestCount") or line.get("rowsReturned")]
+            out["spyfu_account"] = figures
         except ToolError as error:
             out["spyfu_account"] = f"Could not read SpyFu's own figures: {error}"
         out["note"] = (

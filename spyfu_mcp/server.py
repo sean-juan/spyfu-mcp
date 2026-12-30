@@ -92,9 +92,31 @@ class ReportCrashes(Middleware):
             kind = type(cause).__name__
             if kind in CALLER_MISTAKES:
                 logger.warning("%s rejected its input: %s", name, str(cause)[:200])
+                plain = plain_mistake(cause)
+                if plain:
+                    raise ToolError(plain) from None
             else:
                 logger.error("%s failed: %s: %s", name, kind, str(cause)[:300])
             raise
+
+
+def plain_mistake(cause: BaseException) -> str:
+    """A wrong argument, said in one line instead of the library's multi-line report."""
+    items = None
+    for holder in (cause, cause.__cause__):  # the library wraps the detailed error in its own
+        try:
+            items = holder.errors()  # type: ignore[union-attr]
+            break
+        except Exception:  # noqa: BLE001
+            continue
+    if not items:
+        return ""
+    parts = []
+    for item in items:
+        where = ".".join(str(piece) for piece in item.get("loc", ())) or "input"
+        given = repr(item.get("input"))
+        parts.append(f"{where}: {item.get('msg', 'is not valid')} (got {given[:60]})")
+    return "Check the arguments. " + "; ".join(parts) if parts else ""
 
 
 GOOGLE_VARIABLES = (

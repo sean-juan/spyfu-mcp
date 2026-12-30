@@ -259,11 +259,21 @@ estimates, not measurements from the sites' own accounts.
 - Written against SpyFu's published API description
   ([spyfu/spyfu_api_docs](https://github.com/spyfu/spyfu_api_docs)), and checked
   against it by `scripts/check_spec.py`.
-- 108 automated tests run against a stand-in for the SpyFu API.
-- **Verified against the live SpyFu API** in December 2026: all 18 tools were
-  called on a real account, and the row counts
-  were compared with SpyFu's own usage report. Not tested live: a plan priced
-  per 1,000 rows, countries other than the US, and large row counts.
+- 118 automated tests run against a stand-in for the SpyFu API.
+- **Verified against the live SpyFu API** in December 2026, on a real account:
+  every option of all 18 tools, paging, 100-row pulls, four countries, unknown
+  domains and odd keywords, and both monthly caps. Row counts were compared with
+  SpyFu's own usage report, and a sample of answers with SpyFu's website.
+- **What live testing changed.** SpyFu's API does not always match its
+  published description, so this server now: leaves out three sort options and
+  the word filters on `spyfu_domain_ads` (SpyFu returns an error or ignores
+  them); refuses a wrong sort column with the list of valid ones; never repeats
+  a request that timed out, because SpyFu bills it anyway, and counts it; treats
+  an empty reply as "nothing found"; and trims two very long replies.
+- **Known limits.** `spyfu_ad_history` can be too slow for the largest
+  advertisers (over 90 seconds). `spyfu_seo_keywords` returns one row per
+  ranking page, so a big site's top rows repeat a few keywords. Not tested live:
+  a plan priced per 1,000 rows, so dollar estimates follow SpyFu's price list.
 - **Not yet deployed to a host, and not yet connected from the Claude or ChatGPT
   apps.** The server was run on a computer in both local and hosted modes and
   exercised with an MCP client library. This note will be updated as each is

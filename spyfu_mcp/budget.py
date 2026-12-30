@@ -38,9 +38,30 @@ class Ledger:
         self._lock = threading.Lock()
         self._months: Dict[str, Dict[str, float]] = {}
         self._can_save = True
+        self._seen = None  # the file's modification time when last read
         self._load()
 
+    def _refresh(self) -> None:
+        """Pick up what another copy of this server has added to the file.
+
+        Two apps on one computer (the Claude desktop app and Claude Code, say) each run
+        their own copy and share this file. Without this, each would keep its own total
+        and overwrite the other's, and the monthly caps would under-count.
+        """
+        if not self._can_save:
+            return
+        try:
+            changed = self.path.stat().st_mtime_ns
+        except OSError:
+            return
+        if changed != self._seen:
+            self._load()
+
     def _load(self) -> None:
+        try:
+            self._seen = self.path.stat().st_mtime_ns
+        except OSError:
+            self._seen = None
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
@@ -58,6 +79,7 @@ class Ledger:
             temporary = self.path.with_suffix(".tmp")
             temporary.write_text(json.dumps(self._months, indent=1), encoding="utf-8")
             temporary.replace(self.path)
+            self._seen = self.path.stat().st_mtime_ns
         except Exception as error:  # noqa: BLE001
             self._can_save = False
             logger.error(
@@ -68,6 +90,7 @@ class Ledger:
 
     def month(self, key: Optional[str] = None) -> Dict[str, float]:
         with self._lock:
+            self._refresh()
             entry = self._months.get(key or month_key(), {})
             return {
                 "calls": int(entry.get("calls", 0)),
@@ -122,6 +145,7 @@ class Ledger:
 
     def record(self, rows: int, cost: float) -> None:
         with self._lock:
+            self._refresh()
             entry = self._months.setdefault(month_key(), {"calls": 0, "rows": 0, "cost": 0.0})
             entry["calls"] = int(entry.get("calls", 0)) + 1
             entry["rows"] = int(entry.get("rows", 0)) + int(rows)

@@ -64,3 +64,14 @@ def test_the_usage_tool_still_works_when_the_budget_is_spent(fake, build):
     out = call_tool(mcp, "spyfu_usage")
     assert out["this_server"]["budget_left_usd"] == 0.0
     assert out["spyfu_account"] == {"rowsReturned": 100, "finalCost": 0.5}
+
+
+def test_two_copies_sharing_a_folder_add_to_one_total(tmp_path):
+    # Found live: the desktop app's copy did not see what a second copy had recorded.
+    first, second = Ledger(str(tmp_path), row_cap=10), Ledger(str(tmp_path), row_cap=10)
+    first.record(4, 0.01)
+    second.record(3, 0.01)
+    first.record(2, 0.01)
+    assert first.month()["rows"] == second.month()["rows"] == 9
+    assert second.rows_left() == 1 and Ledger(str(tmp_path)).month()["calls"] == 3
+

@@ -20,7 +20,7 @@ CALLS = [
     ("spyfu_competitors", {"domain": "example.com", "kind": "seo"}, "competitors_seo"),
     ("spyfu_ppc_keywords", {"domain": "example.com", "sort_by": "SearchVolume"}, "ppc_most_successful"),
     ("spyfu_ppc_keywords", {"domain": "example.com", "kind": "new", "exclude_terms": "brand"}, "ppc_new_keywords"),
-    ("spyfu_domain_ads", {"domain": "example.com", "sort_by": "AdPosition", "descending": False}, "ppc_domain_ads"),
+    ("spyfu_domain_ads", {"domain": "example.com", "sort_by": "KeywordDifficulty", "descending": False}, "ppc_domain_ads"),
     ("spyfu_ad_history", {"domain": "example.com", "keyword_filter": "roof", "sort_by": "Best"}, "ad_history_domain"),
     ("spyfu_keyword_advertisers", {"keyword": "roof repair"}, "ad_history_keyword"),
     ("spyfu_keyword_advertisers", {"keyword": "roof repair", "with_stats": True}, "ad_history_keyword_stats"),
@@ -180,9 +180,12 @@ def test_usage_reports_local_totals_even_when_spyfu_cannot_be_read(fake, build):
     assert out["this_server"]["rows"] == 10 and out["this_server"]["monthly_budget_usd"] == 20
     assert out["this_server"]["estimated_cost_usd"] == 0.002
     assert out["spyfu_account"].startswith("Could not read SpyFu's own figures")
-    fake.replies["/accounts_api/v2/usage/month/2026-01/daily"] = (200, [{"day": 1}])
+    busy = {"day": 1, "requestCount": 2, "rowsReturned": 9}
+    idle = {"day": 1, "requestCount": 0, "rowsReturned": 0}
+    fake.replies["/accounts_api/v2/usage/month/2026-01/daily"] = (200, [busy, idle, idle])
     out = call_tool(mcp, "spyfu_usage", {"month": "2026-01", "breakdown": "daily"})
-    assert out["spyfu_account"] == [{"day": 1}] and "this_server_in_2026-01" in out
+    # SpyFu sends a line for every endpoint on every day; the empty ones are left out.
+    assert out["spyfu_account"] == [busy] and "this_server_in_2026-01" in out
 
 
 def test_bad_settings_stop_the_server_with_a_reason():
@@ -273,3 +276,85 @@ def test_a_monthly_row_limit_refuses_a_call_that_could_pass_it(fake, build):
     assert len(fake.requests) == 2  # the refused calls were never sent
     usage = call_tool(mcp, "spyfu_usage", {})  # the free usage tool still works
     assert usage["this_server"]["monthly_row_limit"] == 30 and usage["this_server"]["rows_left"] == 0
+
+
+def tool_schema(mcp, name):
+    import asyncio
+
+    tools = asyncio.run(mcp.list_tools())
+    return next(tool for tool in tools if tool.name == name).parameters
+
+
+# --- found by live testing in December 2026 ---------------------------------------------------
+
+
+def test_a_wrong_sort_column_is_refused_before_sending_with_the_valid_names(fake, build):
+    mcp = build()
+    with pytest.raises(ToolError) as refused:
+        call_tool(mcp, "spyfu_seo_keywords", {"site": "example.com", "sort_by": "RankingDifficulty"})
+    assert "KeywordDifficulty" in str(refused.value) and "RankingDifficulty" in str(refused.value)
+    with pytest.raises(ToolError) as refused:
+        call_tool(mcp, "spyfu_keyword_ideas", {"seed": "shoes", "sort_by": "KeywordDifficulty"})
+    assert "RankingDifficulty" in str(refused.value)
+    assert fake.requests == []
+
+
+def test_a_sort_column_is_sent_as_spyfu_spells_it(fake, build):
+    call_tool(build(), "spyfu_ppc_keywords", {"domain": "example.com", "sort_by": "searchvolume"})
+    assert fake.calls("ppc_most_successful")[0]["sortBy"] == "SearchVolume"
+
+
+def test_domain_ads_offers_only_what_spyfu_honours(build):
+    schema = tool_schema(build(), "spyfu_domain_ads")["properties"]
+    assert "include_terms" not in schema and "exclude_terms" not in schema
+    offered = [v for option in schema["sort_by"]["anyOf"] for v in option.get("enum", [])]
+    assert offered == ["SearchVolume", "KeywordDifficulty"]
+
+
+def test_all_history_keeps_the_latest_months_up_to_the_row_ceiling(fake, build):
+    months = [{"searchYear": 2006 + i // 12, "searchMonth": 1 + i % 12} for i in range(30)]
+    fake.replies["/domain_stats_api/v2/getAllDomainStats"] = (200, {"resultCount": 1, "results": months})
+    out = call_tool(build(SPYFU_MAX_ROWS=10), "spyfu_domain_stats", {"domain": "example.com", "all_history": True})
+    assert out["results"] == months[-10:]
+    assert "30 months" in " ".join(out["notes"]) and out["cost"]["rows"] == 1
+
+
+def test_no_content_from_spyfu_is_an_empty_answer_not_an_error(fake, build):
+    fake.replies["/serp_api/v2/seo/getSerpAnalysisKeywords"] = (204, None)
+    out = call_tool(build(), "spyfu_serp_analysis", {"keyword": "no such phrase"})
+    assert out["results"] == [] and out["cost"]["rows"] == 0
+
+
+def test_a_slow_answer_is_not_asked_for_twice(fake, build):
+    import httpx
+
+    def too_slow(params):
+        raise httpx.ReadTimeout("slow")
+
+    fake.replies["/cloud_ad_history_api/v2/domain/getDomainAdHistory"] = too_slow
+    mcp = build()
+    with pytest.raises(ToolError, match="stopped waiting"):
+        call_tool(mcp, "spyfu_ad_history", {"domain": "example.com", "limit": 7})
+    assert len(fake.requests) == 1
+    # SpyFu bills a request it finishes late, so the rows asked for are counted.
+    assert call_tool(mcp, "spyfu_usage")["this_server"]["rows"] == 7
+
+
+def test_an_empty_answer_says_so(fake, build):
+    fake.replies["/serp_api/v2/seo/getSeoKeywords"] = (200, {"resultCount": 0, "totalMatchingResults": 0, "results": []})
+    out = call_tool(build(), "spyfu_seo_keywords", {"site": "nothing-here.com"})
+    assert "returned nothing" in " ".join(out["notes"])
+
+
+def test_a_month_that_does_not_exist_is_refused_before_sending(fake, build):
+    with pytest.raises(ToolError, match="no such month"):
+        call_tool(build(), "spyfu_domain_stats", {"domain": "example.com", "month": "2026-13"})
+    assert fake.requests == []
+
+
+def test_a_wrong_argument_is_explained_in_one_line(fake, build):
+    with pytest.raises(ToolError) as refused:
+        call_tool(build(), "spyfu_competitors", {"domain": "example.com", "start_row": 0})
+    text = str(refused.value)
+    assert text.startswith("Check the arguments. start_row:") and "errors.pydantic.dev" not in text
+

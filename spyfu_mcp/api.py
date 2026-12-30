@@ -26,7 +26,7 @@ from spyfu_mcp.endpoints import ENDPOINTS, Endpoint
 logger = logging.getLogger("spyfu_mcp.api")
 
 BASE_URL = "https://api.spyfu.com/apis"
-TIMEOUT = 60.0
+TIMEOUT = 90.0  # ad history and top pages can take 40 seconds or more for a large site
 MAX_ATTEMPTS = 3
 MAX_WAIT_SECONDS = 5.0
 USER_AGENT = "spyfu-mcp (unofficial MCP server)"
@@ -136,7 +136,11 @@ def _fail(endpoint: Endpoint, response: httpx.Response) -> ToolError:
         return ToolError("SpyFu is rate-limiting this server. Wait a few seconds and try again.")
     if status >= 500:
         logger.error("SpyFu had an error (%s) on %s: %s", status, name, detail)
-        return ToolError(f"SpyFu had a problem on its side ({status}). Try again in a minute.")
+        return ToolError(
+            f"SpyFu had a problem on its side ({status}). Try again in a minute. If the same "
+            "request keeps failing, SpyFu may have no data for that domain or keyword, or may "
+            "not support that combination of options."
+        )
     # 400, 404 and the like: something in the request. The caller can fix it.
     logger.warning("SpyFu rejected a %s request (%s): %s", name, status, detail)
     return ToolError(f"SpyFu rejected the request ({status}): {detail or 'no reason given'}")
@@ -177,6 +181,21 @@ async def call(
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
                 response = await client.get(url, params=query)
+            except httpx.ReadTimeout:
+                # Not tried again: SpyFu may already be counting this request, and a second
+                # one would be counted too.
+                logger.error("SpyFu did not answer %s within %s seconds", key, int(TIMEOUT))
+                if ledger is not None and endpoint.cpm > 0:
+                    # SpyFu's usage report shows it bills these (seen December 2026), so count
+                    # what was asked for. Over-counting keeps the monthly caps on the safe side.
+                    asked = rows_asked or 1
+                    ledger.record(asked, asked * endpoint.cpm / 1000.0)
+                raise ToolError(
+                    f"SpyFu took longer than {int(TIMEOUT)} seconds to answer, so this server "
+                    "stopped waiting. SpyFu still bills a request it finishes late, so the rows "
+                    "asked for were added to this server's total. This report can be slow for a "
+                    "large site: try a smaller limit or a narrower filter."
+                ) from None
             except httpx.HTTPError as error:
                 if attempt < MAX_ATTEMPTS:
                     await asyncio.sleep(attempt)
@@ -192,6 +211,9 @@ async def call(
             break
 
     assert response is not None
+    if response.status_code == 204:
+        # SpyFu's way of saying "nothing found" on some endpoints. Not a failure.
+        return Reply({"resultCount": 0, "results": []}, 0, 0.0, endpoint.cpm)
     if response.status_code != 200:
         raise _fail(endpoint, response)
     try:
